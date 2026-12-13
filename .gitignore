@@ -1,0 +1,12 @@
+# your local database, API key and scan history live here
+data/
+*.sqlite
+*.sqlite-*
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.DS_Store
+Thumbs.db
+.claude/

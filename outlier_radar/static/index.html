@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outlier Radar</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#outliers"><img src="/static/icon.svg" alt=""> Outlier Radar</a>
+  <nav>
+    <a href="#outliers" data-tab="outliers">Outliers</a>
+    <a href="#favorites" data-tab="favorites">Favorites <span id="nFav" class="pill"></span></a>
+    <a href="#blocked" data-tab="blocked">Blocked</a>
+    <a href="#settings" data-tab="settings">Settings</a>
+  </nav>
+  <div class="quota" title="YouTube Data API units used today. The quota resets at midnight Pacific time.">
+    <div class="bar"><i id="quotaBar"></i></div>
+    <span id="quotaText"></span>
+  </div>
+</header>
+
+<main>
+  <section id="onboard" class="card hidden">
+    <h2>Welcome! One step before the first scan</h2>
+    <p>Outlier Radar reads public YouTube data through the official <b>YouTube Data API</b>. You need your own free key:</p>
+    <ol>
+      <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> and create a project (any name).</li>
+      <li>Enable <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> for it.</li>
+      <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> &rarr; <i>Create credentials</i> &rarr; <i>API key</i>.</li>
+      <li>Paste the key below. It is saved only on this computer, in <code>data/radar.sqlite</code>.</li>
+    </ol>
+    <div class="row">
+      <input id="obKey" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false">
+      <button id="obSave" class="primary">Save key</button>
+    </div>
+    <p class="muted">The free quota is 10,000 units a day: about 50 topic searches, or thousands of channel rescans.
+      Stuck? <a href="https://github.com/Sergeysuslov3d/outlier-radar/blob/main/docs/api-key.md" target="_blank" rel="noopener">Detailed guide and fixes for common errors</a>
+      (<a href="https://github.com/Sergeysuslov3d/outlier-radar/blob/main/docs/api-key.ru.md" target="_blank" rel="noopener">на русском</a>).</p>
+  </section>
+
+  <section id="tab-outliers" class="tab">
+    <div class="card scan">
+      <div class="modes">
+        <button class="mode active" data-mode="search">Search a topic</button>
+        <button class="mode" data-mode="channels">Add channels</button>
+        <button class="mode" data-mode="rescan">Rescan</button>
+      </div>
+      <div class="mode-body" data-mode="search">
+        <div class="row">
+          <input id="query" placeholder="Topic, e.g. roman history, budget travel, minecraft builds" autocomplete="off">
+          <select id="days" title="Only videos published in this period are searched">
+            <option value="7">Past week</option>
+            <option value="30" selected>Past month</option>
+            <option value="90">Past 3 months</option>
+            <option value="365">Past year</option>
+            <option value="0">Any time</option>
+          </select>
+          <select id="order" title="Which search results to take">
+            <option value="viewCount">Most viewed</option>
+            <option value="relevance">Most relevant</option>
+            <option value="date">Newest</option>
+          </select>
+          <select id="pages" title="Each page is 50 videos and costs 100 quota units">
+            <option value="1">50 results</option>
+            <option value="2">100 results</option>
+            <option value="3">150 results</option>
+          </select>
+          <button id="go" class="primary">Find outliers</button>
+        </div>
+        <p class="muted" id="costHint"></p>
+      </div>
+      <div class="mode-body hidden" data-mode="channels">
+        <textarea id="chList" rows="3" placeholder="Channel links, @handles or IDs, one per line"></textarea>
+        <div class="row"><button id="goCh" class="primary">Scan channels</button><span class="muted">About 2 quota units per channel.</span></div>
+      </div>
+      <div class="mode-body hidden" data-mode="rescan">
+        <p>Refresh view counts of channels already in your database, oldest scan first. Uses up to a third of the quota left today.</p>
+        <button id="goRe" class="primary">Rescan channels</button>
+      </div>
+      <div id="job" class="job hidden">
+        <div class="row between"><b id="jobTitle"></b><button id="stop" class="ghost">Stop</button></div>
+        <div class="bar big"><i id="jobBar"></i></div>
+        <details><summary id="jobSummary"></summary><pre id="jobLog"></pre></details>
+      </div>
+    </div>
+
+    <div class="filters">
+      <label>Multiplier
+        <select id="fRatio"><option value="2">2x+</option><option value="3" selected>3x+</option><option value="5">5x+</option><option value="10">10x+</option><option value="20">20x+</option><option value="50">50x+</option></select></label>
+      <label>Views
+        <select id="fViews"><option value="">Any</option><option value="10000">10K+</option><option value="100000" selected>100K+</option><option value="1000000">1M+</option></select></label>
+      <label>Channel size
+        <select id="fSubs"><option value="">Any</option><option value="10000">Under 10K subs</option><option value="100000">Under 100K</option><option value="1000000">Under 1M</option></select></label>
+      <label>Published
+        <select id="fAge"><option value="">Any time</option><option value="7">Past week</option><option value="30">Past month</option><option value="90">Past 3 months</option><option value="365">Past year</option></select></label>
+      <label>Length
+        <select id="fLen"><option value="">Any</option><option value="8">8 min+</option><option value="15">15 min+</option><option value="30">30 min+</option></select></label>
+      <label>Language <select id="fLang"><option value="">All</option></select></label>
+      <label>Sort
+        <select id="fSort"><option value="ratio">Highest multiplier</option><option value="views">Most views</option><option value="subs">Views per subscriber</option><option value="new">Newest</option><option value="small">Smallest channels</option></select></label>
+      <input id="fQ" type="search" placeholder="Filter by word">
+      <a id="csv" class="ghost btn" href="#" title="Download the current list as CSV">CSV</a>
+    </div>
+    <div id="chanBar" class="chanbar hidden"></div>
+    <p id="total" class="muted"></p>
+    <div id="grid" class="grid"></div>
+    <div class="center"><button id="more" class="ghost hidden">Show more</button></div>
+    <div id="empty" class="empty hidden"></div>
+  </section>
+
+  <section id="tab-blocked" class="tab hidden">
+    <p class="muted">Videos from blocked channels never show up in Outliers. Searches skip these channels too.</p>
+    <div id="blockedList" class="list"></div>
+  </section>
+
+  <section id="tab-settings" class="tab hidden">
+    <div class="card">
+      <h3>YouTube Data API key</h3>
+      <div class="row">
+        <input id="sKey" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false">
+        <button id="sKeySave" class="primary">Save</button>
+      </div>
+      <p class="muted" id="keyState"></p>
+      <p class="muted">How to get one: <a href="https://github.com/Sergeysuslov3d/outlier-radar/blob/main/docs/api-key.md" target="_blank" rel="noopener">guide</a>
+        (<a href="https://github.com/Sergeysuslov3d/outlier-radar/blob/main/docs/api-key.ru.md" target="_blank" rel="noopener">на русском</a>).</p>
+      <label class="inline">Daily quota of your project <input id="sQuota" type="number" min="100" step="100"> units</label>
+    </div>
+    <div class="card">
+      <h3>Channels</h3>
+      <label class="inline">Hide channels with fewer than <input id="sMinSubs" type="number" min="0" step="100"> subscribers</label>
+      <h3>Languages</h3>
+      <p class="muted">Show only channels in these languages. None selected means all languages.</p>
+      <div id="sLangs" class="checks"></div>
+    </div>
+    <div class="card">
+      <h3>Hide topics</h3>
+      <p class="muted">Matched by words in titles and channel names, so expect a few misses. Rules live in <code>outlier_radar/topics.py</code>.</p>
+      <div id="sTopics" class="checks col"></div>
+    </div>
+    <div class="card">
+      <h3>Recent scans</h3>
+      <div id="scans" class="list small"></div>
+    </div>
+    <p class="muted center" id="ver"></p>
+  </section>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

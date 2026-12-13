@@ -1,0 +1,17 @@
+[project]
+name = "outlier-radar"
+version = "0.1.0"
+description = "Find YouTube videos that got many times more views than their channel usually gets. Runs locally, official API, no dependencies."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+outlier-radar = "outlier_radar.__main__:cli"
+
+[tool.setuptools]
+packages = ["outlier_radar"]
+
+[tool.setuptools.package-data]
+outlier_radar = ["static/*"]
